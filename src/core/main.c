@@ -2,6 +2,7 @@
 #include <pspgu.h>
 #include <pspgum.h>
 #include <psppower.h>
+#include <pspctrl.h>
 #include "common/types.h"
 #include "gfx/gfx.h"
 #include "input/input.h"

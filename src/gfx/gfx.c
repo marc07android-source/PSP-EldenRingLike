@@ -97,6 +97,11 @@ void gfx_fog(float near, float far, u32 col) {
     fog_on = 1;
 }
 
+void gfx_fog_enable(int on) {
+    fog_on = on;
+    if (on) sceGuEnable(GU_FOG); else sceGuDisable(GU_FOG);
+}
+
 static void hud_begin(void) {
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDisable(GU_TEXTURE_2D);

@@ -14,6 +14,7 @@
 
 PSP_MODULE_INFO("PSPElden", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER | PSP_THREAD_ATTR_VFPU);
+PSP_HEAP_SIZE_KB(-1024);
 
 static int exit_cb(int a, int b, void *c) { sceKernelExitGame(); return 0; }
 static int cb_thread(SceSize args, void *argp) {
@@ -91,11 +92,16 @@ int main(void) {
     Pad pad;
     Vec3 dummy = { 8.0f, 0.0f, -10.0f };
     int locked = 0;
+    int dbg_fog = 1, dbg_tex = 1, dbg_ground = 1;
     u32 last = sceKernelGetSystemTimeLow();
     float fps = 30.0f;
 
     while (1) {
         input_poll(&pad);
+        if (pad.pressed & PSP_CTRL_SELECT) dbg_fog = !dbg_fog;
+        if (pad.pressed & PSP_CTRL_START) dbg_tex = !dbg_tex;
+        if (pad.pressed & PSP_CTRL_RTRIGGER) dbg_ground = !dbg_ground;
+        world_set_flags(dbg_tex, dbg_ground);
 
         float dx = dummy.x - pl.pos.x, dz = dummy.z - pl.pos.z;
         float d2 = dx * dx + dz * dz;
@@ -115,6 +121,7 @@ int main(void) {
         if (dt > 0) fps = 0.9f * fps + 0.1f * (1000000.0f / (float)dt);
 
         gfx_begin();
+        gfx_fog_enable(dbg_fog);
         gfx_camera(cam.eye, cam.at);
         world_draw();
 
@@ -134,6 +141,13 @@ int main(void) {
         snprintf(buf, sizeof(buf), "%d FPS", (int)(fps + 0.5f));
         gfx_hud_text(10, 256, fps >= 29.0f ? 0xff80ff80 : 0xff8080ff, buf);
         gfx_hud_text(10, 40, 0xffffffff, "X:ROLL  L:LOCK");
+        char d[48];
+        snprintf(d, sizeof(d), "FOG%d TEX%d GND%d TEXOK%d", dbg_fog, dbg_tex, dbg_ground, world_tex_ok());
+        gfx_hud_text(10, 52, 0xff00ffff, d);
+        snprintf(d, sizeof(d), "EYE %d %d %d", (int)(cam.eye.x * 10), (int)(cam.eye.y * 10), (int)(cam.eye.z * 10));
+        gfx_hud_text(10, 62, 0xff00ffff, d);
+        snprintf(d, sizeof(d), "PL %d %d  MEM %dKB", (int)(pl.pos.x * 10), (int)(pl.pos.z * 10), (int)(sceKernelMaxFreeMemSize() / 1024));
+        gfx_hud_text(10, 72, 0xff00ffff, d);
         gfx_end();
     }
     return 0;

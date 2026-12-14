@@ -10,6 +10,7 @@ static Vtx wv[N * N * 4] __attribute__((aligned(16)));
 static u16 wi[N * N * 6] __attribute__((aligned(16)));
 static Mesh wm = { wv, wi, N * N * 4, N * N * 6 };
 static Tex ground_tex;
+static int w_tex = 1, w_vis = 1;
 static const Mat4 IDENT = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
 
 void world_init(void) {
@@ -47,8 +48,12 @@ int world_collide(Vec3 *pos, float radius) {
 
 void world_update(Vec3 center) { (void)center; }
 
+int world_tex_ok(void) { return ground_tex.pix != NULL; }
+void world_set_flags(int textured, int visible) { w_tex = textured; w_vis = visible; }
+
 void world_draw(void) {
-    gfx_tex_bind(&ground_tex);
+    if (!w_vis) return;
+    gfx_tex_bind((w_tex && ground_tex.pix) ? &ground_tex : NULL);
     gfx_draw_mesh(&wm, &IDENT);
     gfx_tex_bind(NULL);
 }

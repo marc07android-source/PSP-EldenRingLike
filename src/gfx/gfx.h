@@ -16,6 +16,7 @@ void gfx_camera(Vec3 eye, Vec3 at);
 void gfx_draw_mesh(const Mesh *m, const Mat4 *model);
 void gfx_tex_bind(const Tex *t);           /* NULL = sin textura */
 void gfx_fog(float near, float far, u32 col);
+void gfx_fog_enable(int on);               /* llamar dentro del frame (tras gfx_begin) */
 void gfx_hud_rect(int x, int y, int w, int h, u32 col);
 void gfx_hud_text(int x, int y, u32 col, const char *s); /* 8x8 px, con sombra, max 48 chars */
 void gfx_end(void);

@@ -1,8 +1,10 @@
+#include <string.h>
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspgu.h>
 #include <pspgum.h>
 #include "gfx/gfx.h"
+#include "gfx/font8x8.h"
 
 #define BUF_W 512
 #define SCR_W 480
@@ -10,7 +12,10 @@
 
 static unsigned int __attribute__((aligned(16))) list[262144];
 static int vblanks = 2;
+static int fog_on = 0;
 typedef struct { u32 c; short x, y, z; } V2;
+
+static void v2(V2 *p, int x, int y, u32 c) { p->c = c; p->x = x; p->y = y; p->z = 0; }
 
 int gfx_init(void) {
     sceGuInit();
@@ -25,7 +30,7 @@ int gfx_init(void) {
     sceGuEnable(GU_SCISSOR_TEST);
     sceGuDepthFunc(GU_GEQUAL);
     sceGuEnable(GU_DEPTH_TEST);
-    sceGuDisable(GU_CULL_FACE); /* TODO Fase 1: activar y verificar winding */
+    sceGuDisable(GU_CULL_FACE); /* TODO: activar con GU_CCW cuando haya modelos reales */
     sceGuShadeModel(GU_SMOOTH);
     sceGuDisable(GU_TEXTURE_2D);
     sceGuFinish();
@@ -68,19 +73,83 @@ void gfx_draw_mesh(const Mesh *mesh, const Mat4 *model) {
                     mesh->ni, mesh->i, mesh->v);
 }
 
+void gfx_tex_bind(const Tex *t) {
+    if (!t) { sceGuDisable(GU_TEXTURE_2D); return; }
+    sceGuEnable(GU_TEXTURE_2D);
+    if (t->fmt == TEX_CLUT8) {
+        sceGuClutMode(GU_PSM_8888, 0, 0xff, 0);
+        sceGuClutLoad(32, t->clut);
+        sceGuTexMode(GU_PSM_T8, 0, 0, t->swizzled);
+    } else if (t->fmt == TEX_5650) {
+        sceGuTexMode(GU_PSM_5650, 0, 0, t->swizzled);
+    } else {
+        sceGuTexMode(GU_PSM_8888, 0, 0, t->swizzled);
+    }
+    sceGuTexImage(0, t->w, t->h, t->stride, t->pix);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexWrap(GU_REPEAT, GU_REPEAT);
+}
+
 void gfx_fog(float near, float far, u32 col) {
     sceGuFog(near, far, col);
     sceGuEnable(GU_FOG);
+    fog_on = 1;
+}
+
+static void hud_begin(void) {
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGuDisable(GU_TEXTURE_2D);
+    if (fog_on) sceGuDisable(GU_FOG);
+}
+static void hud_end(void) {
+    if (fog_on) sceGuEnable(GU_FOG);
+    sceGuEnable(GU_DEPTH_TEST);
 }
 
 void gfx_hud_rect(int x, int y, int w, int h, u32 col) {
     V2 *v = (V2 *)sceGuGetMemory(2 * sizeof(V2));
-    v[0].c = col; v[0].x = x;     v[0].y = y;     v[0].z = 0;
-    v[1].c = col; v[1].x = x + w; v[1].y = y + h; v[1].z = 0;
-    sceGuDisable(GU_DEPTH_TEST);
-    sceGuDisable(GU_TEXTURE_2D);
+    v2(&v[0], x, y, col);
+    v2(&v[1], x + w, y + h, col);
+    hud_begin();
     sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
-    sceGuEnable(GU_DEPTH_TEST);
+    hud_end();
+}
+
+static void text_pass(int x, int y, u32 col, const char *s, int len) {
+    V2 *v = (V2 *)sceGuGetMemory(len * 64 * sizeof(V2));
+    int n = 0;
+    for (int c = 0; c < len; c++) {
+        unsigned ch = (unsigned char)s[c];
+        if (ch > 127) ch = '?';
+        for (int row = 0; row < 8; row++) {
+            unsigned bits = font8x8[ch][row];
+            int b = 0;
+            while (b < 8) {
+                if (bits & (1u << b)) {
+                    int e = b;
+                    while (e < 8 && (bits & (1u << e))) e++;
+                    v2(&v[n], x + c * 8 + b, y + row, col);
+                    v2(&v[n + 1], x + c * 8 + e, y + row + 1, col);
+                    n += 2;
+                    b = e;
+                } else b++;
+            }
+        }
+    }
+    if (n > 0) {
+        hud_begin();
+        sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, n, 0, v);
+        hud_end();
+    }
+}
+
+void gfx_hud_text(int x, int y, u32 col, const char *s) {
+    int len = (int)strlen(s);
+    if (len > 48) len = 48;
+    if (len <= 0) return;
+    text_pass(x + 1, y + 1, 0xff000000, s, len);
+    text_pass(x, y, col, s, len);
 }
 
 void gfx_end(void) {
